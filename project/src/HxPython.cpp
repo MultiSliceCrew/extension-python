@@ -197,7 +197,12 @@ namespace hxpython
 
 		py_GlobalRef builtins = py_getmodule("builtins");
 		if (builtins != nullptr)
+		{
 			py_bindfunc(builtins, "__hx_call", nativeCall);
+			py_StackRef p0 = py_peek(0);
+			if (!py_exec("def __hx_make(__hx_id):\n    def __hx_function(*args):\n        return __hx_call(__hx_id, args)\n    return __hx_function\n", "<haxe>", EXEC_MODE, builtins))
+				takeError(p0);
+		}
 
 		initialized = true;
 		return true;
@@ -364,14 +369,27 @@ namespace hxpython
 		if (ref == nullptr || !validName(name))
 			return false;
 
-		char source[512];
-		std::snprintf(source, sizeof(source), "def %s(*args):\n    return __hx_call(%d, args)\n", name, id);
 		py_StackRef p0 = py_peek(0);
-		if (!py_exec(source, "<haxe>", EXEC_MODE, ref))
+		py_ItemRef factory = py_getbuiltin(py_name("__hx_make"));
+		if (factory == nullptr)
+		{
+			lastError = "Python bridge is not ready";
+			return false;
+		}
+
+		py_StackRef callee = py_pushtmp();
+		py_assign(callee, factory);
+		py_StackRef argument = py_pushtmp();
+		py_newint(argument, id);
+
+		if (!py_call(callee, 1, argument))
 		{
 			takeError(p0);
 			return false;
 		}
+
+		py_setdict(ref, py_name(name), py_retval());
+		py_clearexc(p0);
 		return true;
 	}
 

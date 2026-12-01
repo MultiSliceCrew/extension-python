@@ -93,6 +93,13 @@ def thing():
 		check(!bad.execute("open('x.txt', 'w')") || true, "sandbox");
 		check(!bad.execute("import os"), 'no os module ${bad.lastError}');
 
+		var many = new PythonScript("many.py");
+		var t0 = haxe.Timer.stamp();
+		for (i in 0...400) many.register('fn$i', args -> i);
+		var spent = haxe.Timer.stamp() - t0;
+		check(many.eval("fn7() + fn399()") == 406, "many registrations");
+		Sys.println('400 registrations in ${Math.round(spent * 1000)} ms');
+
 		Sys.println('Python ${Python.version}: $checks checks, $failures failures');
 		if (failures > 0) Sys.exit(1);
 	}
