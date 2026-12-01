@@ -66,7 +66,7 @@
     #if defined(__GNUC__)
         #define PK_INLINE __attribute__((always_inline)) inline
     #elif defined(_MSC_VER) && !defined(__clang__)
-        #define PK_INLINE __forceinline
+        #define PK_INLINE
     #else
         #define PK_INLINE inline
     #endif
