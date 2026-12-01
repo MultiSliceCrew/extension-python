@@ -24,8 +24,8 @@ class Python
 			return true;
 		started = NativePython.init();
 		if (started)
-			NativePython.setHandlers(cpp.Callable.fromStaticFunction(handleCall), cpp.Callable.fromStaticFunction(handleLoad),
-				cpp.Callable.fromStaticFunction(handlePrint));
+			NativePython.setHandlers(cpp.Callable.fromStaticFunction(PythonHandlers.call), cpp.Callable.fromStaticFunction(PythonHandlers.load),
+				cpp.Callable.fromStaticFunction(PythonHandlers.print));
 		return started;
 		#else
 		return false;
@@ -77,7 +77,7 @@ class Python
 	}
 
 	#if cpp
-	static function handleCall(id:Int, args:cpp.ConstCharStar):Void
+	static function handleCall(id:Int, args:String):Void
 	{
 		var callback = callbacks.get(id);
 		if (callback == null)
@@ -88,7 +88,7 @@ class Python
 
 		try
 		{
-			var list:Dynamic = PythonJson.parse(args.toString());
+			var list:Dynamic = PythonJson.parse(args);
 			var result:Dynamic = callback(Std.isOfType(list, Array) ? list : []);
 			NativePython.returnValue(PythonJson.stringify(result));
 		}
@@ -98,9 +98,8 @@ class Python
 		}
 	}
 
-	static function handleLoad(path:cpp.ConstCharStar):Void
+	static function handleLoad(name:String):Void
 	{
-		var name:String = path.toString();
 		var source:Null<String> = null;
 
 		try
@@ -121,9 +120,8 @@ class Python
 			NativePython.provideModule(source);
 	}
 
-	static function handlePrint(text:cpp.ConstCharStar):Void
+	static function handlePrint(line:String):Void
 	{
-		var line:String = text.toString();
 		if (onPrint != null)
 			onPrint(line);
 		else
@@ -158,3 +156,25 @@ class Python
 		return timeLimit;
 	}
 }
+
+#if cpp
+@:unreflective
+@:noCompletion
+class PythonHandlers
+{
+	public static function call(id:Int, args:cpp.ConstCharStar):Void
+	{
+		@:privateAccess Python.handleCall(id, args.toString());
+	}
+
+	public static function load(path:cpp.ConstCharStar):Void
+	{
+		@:privateAccess Python.handleLoad(path.toString());
+	}
+
+	public static function print(text:cpp.ConstCharStar):Void
+	{
+		@:privateAccess Python.handlePrint(text.toString());
+	}
+}
+#end
