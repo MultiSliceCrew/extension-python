@@ -1,0 +1,137 @@
+<xml>
+	<section unless="HXPYTHON_BUILD_INCLUDED">
+		<set name="HXPYTHON_BUILD_INCLUDED" value="1" />
+
+		<files id="haxe">
+			<compilerflag value="-I${this_dir}/include" />
+			<compilerflag value="-I${this_dir}/lib/pocketpy/include" />
+		</files>
+
+		<files id="pocketpy" dir="${this_dir}" c_standard="11">
+			<compilerflag value="-I${this_dir}/lib/pocketpy/include" />
+			<compilerflag value="-DPK_ENABLE_OS=0" />
+			<compilerflag value="-DPK_ENABLE_THREADS=0" />
+			<compilerflag value="-DPK_ENABLE_DLL=0" />
+			<compilerflag value="-DPK_ENABLE_WATCHDOG=1" />
+			<compilerflag value="-DNDEBUG" />
+			<section unless="windows">
+				<compilerflag value="-x" />
+				<compilerflag value="c" />
+				<compilerflag value="-w" />
+				<compilerflag value="-fno-strict-aliasing" />
+			</section>
+			<section if="mingw">
+				<compilerflag value="-x" />
+				<compilerflag value="c" />
+				<compilerflag value="-w" />
+				<compilerflag value="-fno-strict-aliasing" />
+			</section>
+			<section if="windows" unless="mingw">
+				<compilerflag value="/wd4267" />
+				<compilerflag value="/wd4244" />
+				<compilerflag value="/wd4146" />
+				<compilerflag value="/wd4819" />
+				<compilerflag value="/utf-8" />
+			</section>
+			<file name="lib/pocketpy/src/bindings/py_array.c" />
+			<file name="lib/pocketpy/src/bindings/py_mappingproxy.c" />
+			<file name="lib/pocketpy/src/bindings/py_method.c" />
+			<file name="lib/pocketpy/src/bindings/py_number.c" />
+			<file name="lib/pocketpy/src/bindings/py_object.c" />
+			<file name="lib/pocketpy/src/bindings/py_property.c" />
+			<file name="lib/pocketpy/src/bindings/py_range.c" />
+			<file name="lib/pocketpy/src/bindings/py_str.c" />
+			<file name="lib/pocketpy/src/common/_generated.c" />
+			<file name="lib/pocketpy/src/common/algorithm.c" />
+			<file name="lib/pocketpy/src/common/chunkedvector.c" />
+			<file name="lib/pocketpy/src/common/dmath.c" />
+			<file name="lib/pocketpy/src/common/dmath_openlibm.c" />
+			<file name="lib/pocketpy/src/common/dmath_zig.c" />
+			<file name="lib/pocketpy/src/common/floatconv.c" />
+			<file name="lib/pocketpy/src/common/memorypool.c" />
+			<file name="lib/pocketpy/src/common/name.c" />
+			<file name="lib/pocketpy/src/common/serialize.c" />
+			<file name="lib/pocketpy/src/common/smallmap.c" />
+			<file name="lib/pocketpy/src/common/socket.c" />
+			<file name="lib/pocketpy/src/common/sourcedata.c" />
+			<file name="lib/pocketpy/src/common/sstream.c" />
+			<file name="lib/pocketpy/src/common/str.c" />
+			<file name="lib/pocketpy/src/common/threads.c" />
+			<file name="lib/pocketpy/src/common/vector.c" />
+			<file name="lib/pocketpy/src/compiler/compiler.c" />
+			<file name="lib/pocketpy/src/compiler/lexer.c" />
+			<file name="lib/pocketpy/src/debugger/core.c" />
+			<file name="lib/pocketpy/src/debugger/dap.c" />
+			<file name="lib/pocketpy/src/interpreter/ceval.c" />
+			<file name="lib/pocketpy/src/interpreter/dll.c" />
+			<file name="lib/pocketpy/src/interpreter/frame.c" />
+			<file name="lib/pocketpy/src/interpreter/generator.c" />
+			<file name="lib/pocketpy/src/interpreter/heap.c" />
+			<file name="lib/pocketpy/src/interpreter/line_profiler.c" />
+			<file name="lib/pocketpy/src/interpreter/objectpool.c" />
+			<file name="lib/pocketpy/src/interpreter/py_compile.c" />
+			<file name="lib/pocketpy/src/interpreter/typeinfo.c" />
+			<file name="lib/pocketpy/src/interpreter/vm.c" />
+			<file name="lib/pocketpy/src/interpreter/vmx.c" />
+			<file name="lib/pocketpy/src/modules/array2d.c" />
+			<file name="lib/pocketpy/src/modules/base64.c" />
+			<file name="lib/pocketpy/src/modules/builtins.c" />
+			<file name="lib/pocketpy/src/modules/dis.c" />
+			<file name="lib/pocketpy/src/modules/easing.c" />
+			<file name="lib/pocketpy/src/modules/enum.c" />
+			<file name="lib/pocketpy/src/modules/gc.c" />
+			<file name="lib/pocketpy/src/modules/importlib.c" />
+			<file name="lib/pocketpy/src/modules/inspect.c" />
+			<file name="lib/pocketpy/src/modules/json.c" />
+			<file name="lib/pocketpy/src/modules/math.c" />
+			<file name="lib/pocketpy/src/modules/os.c" />
+			<file name="lib/pocketpy/src/modules/pickle.c" />
+			<file name="lib/pocketpy/src/modules/pkpy.c" />
+			<file name="lib/pocketpy/src/modules/random.c" />
+			<file name="lib/pocketpy/src/modules/stdc.c" />
+			<file name="lib/pocketpy/src/modules/time.c" />
+			<file name="lib/pocketpy/src/modules/traceback.c" />
+			<file name="lib/pocketpy/src/modules/unicodedata.c" />
+			<file name="lib/pocketpy/src/modules/vmath.c" />
+			<file name="lib/pocketpy/src/objects/bintree.c" />
+			<file name="lib/pocketpy/src/objects/codeobject.c" />
+			<file name="lib/pocketpy/src/objects/codeobject_ser.c" />
+			<file name="lib/pocketpy/src/objects/container.c" />
+			<file name="lib/pocketpy/src/objects/namedict.c" />
+			<file name="lib/pocketpy/src/objects/object.c" />
+			<file name="lib/pocketpy/src/public/Bindings.c" />
+			<file name="lib/pocketpy/src/public/CodeExecution.c" />
+			<file name="lib/pocketpy/src/public/DictSlots.c" />
+			<file name="lib/pocketpy/src/public/FrameOps.c" />
+			<file name="lib/pocketpy/src/public/GlobalSetup.c" />
+			<file name="lib/pocketpy/src/public/Inspection.c" />
+			<file name="lib/pocketpy/src/public/ModuleSystem.c" />
+			<file name="lib/pocketpy/src/public/PyDict.c" />
+			<file name="lib/pocketpy/src/public/PyException.c" />
+			<file name="lib/pocketpy/src/public/PyList.c" />
+			<file name="lib/pocketpy/src/public/PySlice.c" />
+			<file name="lib/pocketpy/src/public/PyTuple.c" />
+			<file name="lib/pocketpy/src/public/PythonOps.c" />
+			<file name="lib/pocketpy/src/public/StackOps.c" />
+			<file name="lib/pocketpy/src/public/TypeSystem.c" />
+			<file name="lib/pocketpy/src/public/ValueCast.c" />
+			<file name="lib/pocketpy/src/public/ValueCreation.c" />
+		</files>
+
+		<files id="hxpython" dir="${this_dir}">
+			<compilerflag value="-I${this_dir}/include" />
+			<compilerflag value="-I${this_dir}/lib/pocketpy/include" />
+			<compilerflag value="-DPK_ENABLE_OS=0" />
+			<compilerflag value="-DPK_ENABLE_THREADS=0" />
+			<compilerflag value="-DPK_ENABLE_DLL=0" />
+			<compilerflag value="-DPK_ENABLE_WATCHDOG=1" />
+			<file name="src/HxPython.cpp" />
+		</files>
+
+		<target id="haxe">
+			<files id="pocketpy" />
+			<files id="hxpython" />
+			<lib name="-lm" if="linux || android" />
+		</target>
+	</section>
+</xml>

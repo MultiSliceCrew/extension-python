@@ -1,0 +1,12 @@
+{
+	"name": "extension-python",
+	"url": "https://github.com/MultiSliceCrew/extension-python",
+	"license": "MIT",
+	"tags": ["python", "scripting", "py", "pocketpy", "cpp", "mobile", "modding"],
+	"description": "Run Python scripts (.py) in Haxe games on Windows, macOS, Linux, Android and iOS, with the pocketpy interpreter compiled into the hxcpp build.",
+	"version": "1.0.0",
+	"classPath": "src",
+	"releasenote": "First release",
+	"contributors": ["Brenninho123"],
+	"dependencies": {}
+}
