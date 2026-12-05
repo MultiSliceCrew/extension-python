@@ -13,6 +13,8 @@ class Python
 	public static var onPrint:Null<String->Void> = null;
 	public static var loader:Null<String->Null<String>> = null;
 
+	public static var scripts(default, null):Array<PythonScript> = [];
+
 	static var started:Bool = false;
 	static var nextCallback:Int = 1;
 	static var callbacks:Map<Int, Array<Dynamic>->Dynamic> = new Map();
@@ -60,6 +62,39 @@ class Python
 		#else
 		return 0;
 		#end
+	}
+
+	@:allow(extension.python.PythonScript)
+	static function track(script:PythonScript):Void
+	{
+		if (!scripts.contains(script))
+			scripts.push(script);
+	}
+
+	@:allow(extension.python.PythonScript)
+	static function untrack(script:PythonScript):Void
+	{
+		scripts.remove(script);
+	}
+
+	/**
+	 * Calls `functionName` on every open script that has it, and returns the results.
+	 */
+	public static function broadcast(functionName:String, ?args:Array<Dynamic>):Array<Dynamic>
+	{
+		return [for (script in scripts.copy()) if (script.exists(functionName)) script.call(functionName, args)];
+	}
+
+	public static function updateAll(elapsed:Float):Void
+	{
+		for (script in scripts.copy())
+			script.update(elapsed);
+	}
+
+	public static function closeAll():Void
+	{
+		for (script in scripts.copy())
+			script.close();
 	}
 
 	@:allow(extension.python.PythonScript)

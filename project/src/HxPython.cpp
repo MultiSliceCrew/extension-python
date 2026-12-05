@@ -444,4 +444,51 @@ namespace hxpython
 	{
 		return PK_VERSION;
 	}
+
+	namespace
+	{
+		struct NameCollector
+		{
+			std::string json;
+			bool callables;
+			bool first;
+		};
+
+		bool collectName(py_Name name, py_Ref value, void *ctx)
+		{
+			NameCollector *collector = (NameCollector *)ctx;
+			const char *text = py_name2str(name);
+			if (text == nullptr || text[0] == '_')
+				return true;
+			if (collector->callables != py_callable(value))
+				return true;
+			if (py_istype(value, tp_module) || py_istype(value, tp_type))
+				return true;
+			if (!collector->first)
+				collector->json += ",";
+			collector->first = false;
+			collector->json += "\"";
+			collector->json += text;
+			collector->json += "\"";
+			return true;
+		}
+	}
+
+	const char *names(int module, bool callables)
+	{
+		lastResult = "[]";
+		py_GlobalRef ref = moduleRef(module);
+		if (ref == nullptr)
+			return lastResult.c_str();
+		NameCollector collector = {"[", callables, true};
+		py_StackRef p0 = py_peek(0);
+		if (!py_applydict(ref, collectName, &collector))
+		{
+			py_clearexc(p0);
+			return lastResult.c_str();
+		}
+		collector.json += "]";
+		lastResult = collector.json;
+		return lastResult.c_str();
+	}
 }

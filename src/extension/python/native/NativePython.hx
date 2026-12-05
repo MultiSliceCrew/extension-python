@@ -65,5 +65,8 @@ extern class NativePython
 
 	@:native("hxpython::version")
 	static function version():cpp.ConstCharStar;
+
+	@:native("hxpython::names")
+	static function names(module:Int, callables:Bool):cpp.ConstCharStar;
 }
 #end

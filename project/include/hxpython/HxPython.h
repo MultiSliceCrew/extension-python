@@ -31,4 +31,5 @@ namespace hxpython
 	void setTimeLimit(int milliseconds);
 	int collect();
 	const char *version();
+	const char *names(int module, bool callables);
 }
