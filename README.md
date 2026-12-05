@@ -64,6 +64,41 @@ Every script runs in its own module, so globals never clash. The `os` module, fi
 
 Non-native targets compile, but every call reports that Python is only available on native targets.
 
+## Coroutines
+
+A generator started with `coroutine(fn, *args)` runs until its first `yield` right away, then one step per `script.update(elapsed)`. A bare `yield` waits one frame and `yield 0.5` waits half a second.
+
+```python
+def intro():
+    show("ready")
+    yield 1
+    show("go")
+
+coroutine(intro)
+```
+
+From Haxe, `script.startCoroutine("intro", args)` starts one, `script.stopCoroutines()` stops them all and `script.coroutineCount` tells how many are running. In Python, `stop_coroutine(id)`, `stop_coroutines()` and `coroutine_count()` do the same.
+
+## Haxe objects
+
+```haxe
+script.registerObject("player", player);
+```
+
+```python
+player.health -= 0.25
+player.heal(0.5)
+```
+
+Fields are read and written live on the Haxe object and methods can be called. Fields added to the object after it was registered can be read but not written.
+
+## More
+
+- `script.functions()` and `script.variables()` list what the script defined.
+- `script.reload(source)` runs new code in a fresh module and keeps what was registered from Haxe.
+- `script.callTime`, `script.totalTime` and `script.callCount` time the calls.
+- `Python.scripts` lists the open scripts, `Python.broadcast(name, args)` calls a function on all of them, `Python.updateAll(elapsed)` runs every script's coroutines and `Python.closeAll()` closes them.
+
 ## Tests
 
 ```

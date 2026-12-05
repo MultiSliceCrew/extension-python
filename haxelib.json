@@ -4,9 +4,9 @@
 	"license": "MIT",
 	"tags": ["python", "scripting", "py", "pocketpy", "cpp", "mobile", "modding"],
 	"description": "Run Python scripts (.py) in Haxe games on Windows, macOS, Linux, Android and iOS, with the pocketpy interpreter compiled into the hxcpp build.",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"classPath": "src",
-	"releasenote": "First release",
+	"releasenote": "Coroutines, Haxe objects in Python, function lists, reload, timing and script broadcast",
 	"contributors": ["Brenninho123"],
 	"dependencies": {}
 }
