@@ -92,6 +92,45 @@ player.heal(0.5)
 
 Fields are read and written live on the Haxe object and methods can be called. Fields added to the object after it was registered can be read but not written.
 
+## Events
+
+Python handlers listen with a decorator, and Haxe sends the events:
+
+```python
+@on("beatHit")
+def beat(n):
+    if n % 4 == 0:
+        emit("flash", 0.5)
+
+@once("songStart")
+def start():
+    print("go!")
+```
+
+```haxe
+script.emit("beatHit", [curBeat]);
+script.onEvent("flash", args -> camera.flash(args[0]));
+Python.emitAll("songStart");
+```
+
+`off(name, fn)` removes a handler, `listeners(name)` counts them, and `Python.onEmit` hears every `emit` from every script.
+
+## Timers
+
+```python
+after(2.0, print, "two seconds later")
+blink = every(0.5, toggle_light)
+cancel(blink)
+```
+
+Timers run in `script.update(elapsed)` like coroutines. From Haxe, `startTimer(seconds, functionName, repeat, args)` and `cancelTimers()`; `timerCount` says how many are waiting.
+
+## Namespaces, prompt and state
+
+- `registerNamespace("game", ["add" => fn, ...])` groups Haxe functions so Python calls `game.add(1, 2)`.
+- `repl("x + 1")` runs one line like an interactive prompt and returns the `repr` of an expression, for in-game consoles.
+- `saveState()` returns the script's variables that fit in JSON, `restoreState(state)` puts them back, and `reload(source, true)` keeps them across a hot reload.
+
 ## More
 
 - `script.functions()` and `script.variables()` list what the script defined.

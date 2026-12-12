@@ -1,3 +1,12 @@
+1.2.0 (12/11/2026)
+------------------
+
+* Events: `@on(name)`, `@once(name)`, `off`, `emit` and `listeners` in Python, and `emit`, `onEvent`, `offEvent`, `listenerCount`, `Python.emitAll` and `Python.onEmit` in Haxe
+* Timers: `after`, `every`, `cancel`, `cancel_timers` and `timer_count`, with `startTimer`, `cancelTimers` and `timerCount` in Haxe
+* `registerNamespace` groups Haxe functions under one name
+* `repl` runs a line like an interactive prompt
+* `saveState`, `restoreState`, and `reload(source, keepState)` for hot reloads that keep the script's variables
+
 1.1.0 (12/04/2026)
 ------------------
 
