@@ -132,6 +132,44 @@ def thing():
 		obj.close();
 		check(Python.scripts.length == open - 1, "untrack");
 
+		var ev = new PythonScript("events.py");
+		var heard = [];
+		ev.onEvent("scored", args -> heard.push(args[0]));
+		var globalHeard = [];
+		Python.onEmit = (script, event, args) -> globalHeard.push(event);
+		check(ev.execute("hits = []\n@on('beatHit')\ndef beat(n):\n    hits.append(n)\n    return n * 2\n@once('start')\ndef start():\n    emit('scored', 100)\n    return 'go'\n"), 'events ${ev.lastError}');
+		check(ev.emit("beatHit", [4]).join(",") == "8" && ev.emit("beatHit", [5]).join(",") == "10", "emit to python");
+		check(ev.emit("start")[0] == "go" && ev.emit("start").length == 0, "once");
+		check(heard.join(",") == "100" && globalHeard.indexOf("scored") >= 0, 'emit to haxe $heard');
+		check(ev.listenerCount("beatHit") == 1 && ev.listenerCount("start") == 0, "listener count");
+		check(ev.execute("off('beatHit')") && ev.emit("beatHit", [1]).length == 0, "off");
+		check(Python.emitAll("nobody").length == 0, "emitAll");
+		Python.onEmit = null;
+
+		var tm = new PythonScript("timers.py");
+		check(tm.execute("ticks = []\ndef tick(name):\n    ticks.append(name)\nafter(0.5, tick, 'once')\nrep = every(0.25, tick, 'rep')\n"), 'timers ${tm.lastError}');
+		tm.update(0.3);
+		check(tm.get("ticks").join(",") == "rep" && tm.timerCount == 2, 'timer step ${tm.get("ticks")}');
+		tm.update(0.3);
+		check(tm.get("ticks").join(",") == "rep,once,rep" && tm.timerCount == 1, 'timer fire ${tm.get("ticks")}');
+		check(tm.execute("cancel(rep)") && tm.update(1) == 0 && tm.timerCount == 0, "cancel timer");
+		check(tm.startTimer(0.1, "tick", false, ["haxe"]) > 0, "startTimer");
+		tm.update(0.2);
+		var tickList:Array<Dynamic> = tm.get("ticks");
+		check(tickList[tickList.length - 1] == "haxe", 'startTimer fired $tickList');
+
+		var ns = new PythonScript("ns.py");
+		check(ns.registerNamespace("game", ["add" => args -> args[0] + args[1], "name" => _ -> "MultiSlice"]), 'namespace ${ns.lastError}');
+		check(ns.eval("game.add(2, 3)") == 5 && ns.eval("game.name()") == "MultiSlice", "namespace calls");
+		check(ns.repl("1 + 2") == "3" && ns.repl("x = 41") == null && ns.repl("x + 1") == "42" && ns.repl("'hi'") == "'hi'", 'repl ${ns.repl("1 + 2")}');
+		check(ns.functions().length == 0 && ns.variables().indexOf("game") < 0, 'helpers hidden ${ns.functions()} ${ns.variables()}');
+
+		var st = new PythonScript("state.py");
+		st.execute("score = 10\nname = 'bf'\n");
+		st.execute("score = score + 5\n");
+		check(st.reload("score = 0\nname = 'gf'\n", true) && st.get("score") == 15 && st.get("name") == "bf", 'reload keeps state ${st.get("score")}');
+		check(st.reload("score = 1\n") && st.get("score") == 1, "reload without state");
+
 		Sys.println('Python ${Python.version}: $checks checks, $failures failures');
 		if (failures > 0) Sys.exit(1);
 	}

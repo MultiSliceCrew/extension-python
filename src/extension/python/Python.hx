@@ -15,6 +15,11 @@ class Python
 
 	public static var scripts(default, null):Array<PythonScript> = [];
 
+	/**
+	 * Called for every `emit(name, ...)` made from any Python script.
+	 */
+	public static var onEmit:Null<(script:PythonScript, event:String, args:Array<Dynamic>) -> Void> = null;
+
 	static var started:Bool = false;
 	static var nextCallback:Int = 1;
 	static var callbacks:Map<Int, Array<Dynamic>->Dynamic> = new Map();
@@ -83,6 +88,18 @@ class Python
 	public static function broadcast(functionName:String, ?args:Array<Dynamic>):Array<Dynamic>
 	{
 		return [for (script in scripts.copy()) if (script.exists(functionName)) script.call(functionName, args)];
+	}
+
+	/**
+	 * Sends an event to the `on(name)` handlers of every open script.
+	 */
+	public static function emitAll(event:String, ?args:Array<Dynamic>):Array<Dynamic>
+	{
+		var results:Array<Dynamic> = [];
+		for (script in scripts.copy())
+			for (result in script.emit(event, args))
+				results.push(result);
+		return results;
 	}
 
 	public static function updateAll(elapsed:Float):Void
