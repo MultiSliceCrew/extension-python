@@ -1,3 +1,16 @@
+1.3.0 (12/30/2026)
+------------------
+
+* Values cross straight between Haxe and Python instead of through JSON text: calls are 5 to 7 times faster, and text with zeros, `NaN`, infinity and numbers above 32 bits arrive whole
+* Functions cross both ways: a Python function, method or class arrives as a Haxe function, and a Haxe function can be given to Python. Both free themselves
+* `Bytes` and `bytes` cross both ways, and int maps keep their keys as numbers
+* `registerObject` gives the script the real object. It works with properties, `str`, `==` and `hasattr`, and comes back to Haxe as the same object
+* `PythonObject`, `Python.shareObjects` and `Python.objectFilter` share live objects, lists and maps, and choose which fields scripts see
+* `Python.onFunctionError` receives the errors of Python callbacks
+* Fixed the time limit that was lost after a function called another one through Haxe, which let an endless loop freeze the game
+* Fixed the memory kept by every script that was closed
+* Fixed `startTimer` and `startCoroutine` with arguments that do not fit in Python source
+
 1.2.0 (12/11/2026)
 ------------------
 

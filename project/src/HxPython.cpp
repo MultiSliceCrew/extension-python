@@ -1,9 +1,10 @@
 #include <hxpython/HxPython.h>
 #include <pocketpy.h>
 
+#include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -13,20 +14,37 @@ namespace hxpython
 	{
 		bool initialized = false;
 		CallFunction callHandler = nullptr;
+		FreeFunction freeHandler = nullptr;
+		ObjectFunction objectHandler = nullptr;
 		LoadFunction loadHandler = nullptr;
 		PrintFunction printHandler = nullptr;
 
 		std::vector<std::string> moduleNames;
 		std::string lastResult;
 		std::string lastError;
-		std::string pendingReturn;
 		std::string pendingError;
+		bool pendingAttribute = false;
 		std::string pendingModule;
 		bool hasPendingError = false;
 		bool hasPendingModule = false;
 		std::string printBuffer;
 		int timeLimit = 0;
+		int limitDepth = 0;
 		int nextModule = 0;
+		std::vector<int> freeModules;
+		std::vector<int> closedModules;
+		py_Type functionType = 0;
+		py_Type objectType = 0;
+		const int REFERENCES = 7;
+		std::vector<int> freeReferences;
+
+		struct LostReference
+		{
+			int reference;
+			LostReference *next;
+		};
+
+		std::atomic<LostReference *> lostReferences(nullptr);
 
 		py_GlobalRef moduleRef(int module)
 		{
@@ -58,65 +76,155 @@ namespace hxpython
 			py_clearexc(p0);
 		}
 
-		std::string toJson(py_Ref value)
+		void freeFunction(void *data)
 		{
-			py_StackRef p0 = py_peek(0);
-			if (py_json_dumps(value, 0) && py_isstr(py_retval()))
-				return py_tostr(py_retval());
-			py_clearexc(p0);
-
-			if (py_istype(value, tp_tuple) || py_istype(value, tp_list))
-			{
-				bool tuple = py_istype(value, tp_tuple);
-				int length = tuple ? py_tuple_len(value) : py_list_len(value);
-				std::string json = "[";
-				for (int i = 0; i < length; i++)
-				{
-					if (i > 0)
-						json += ",";
-					json += toJson(tuple ? py_tuple_getitem(value, i) : py_list_getitem(value, i));
-				}
-				json += "]";
-				return json;
-			}
-
-			return "null";
+			if (freeHandler != nullptr)
+				freeHandler(*(int *)data, false);
 		}
 
-		bool loadJson(const char *json)
+		void freeObject(void *data)
 		{
-			if (json == nullptr || json[0] == 0)
-			{
-				py_newnone(py_retval());
-				return true;
-			}
-			return py_json_loads(json);
+			if (freeHandler != nullptr)
+				freeHandler(*(int *)data, true);
 		}
 
-		bool nativeCall(int argc, py_StackRef argv)
+		int idOf(py_Ref value)
 		{
-			if (argc != 2 || !py_istype(argv, tp_int))
-				return py_exception(tp_TypeError, "__hx_call(id, args) expected");
+			return *(int *)py_touserdata(value);
+		}
 
-			int id = (int)py_toint(argv);
-			std::string args = toJson(py_offset(argv, 1));
-
-			pendingReturn.clear();
-			pendingError.clear();
-			hasPendingError = false;
-
-			if (callHandler != nullptr)
-				callHandler(id, args.c_str());
-
+		bool finish(py_StackRef base)
+		{
 			if (hasPendingError)
 			{
 				hasPendingError = false;
 				std::string message = pendingError;
-				return py_exception(tp_RuntimeError, "%s", message.c_str());
+				py_clearexc(base);
+				return py_exception(pendingAttribute ? tp_AttributeError : tp_RuntimeError, "%s", message.c_str());
 			}
+			if (py_peek(0) == base)
+				py_newnone(py_retval());
+			else
+			{
+				py_assign(py_retval(), py_peek(-1));
+				py_shrink((int)(py_peek(0) - base));
+			}
+			return true;
+		}
 
-			std::string value = pendingReturn;
-			return loadJson(value.c_str());
+		bool callFunction(int argc, py_StackRef argv)
+		{
+			py_StackRef base = py_peek(0);
+			hasPendingError = false;
+			pendingAttribute = false;
+			if (callHandler != nullptr)
+				callHandler(idOf(argv), argc - 1, py_offset(argv, 1));
+			return finish(base);
+		}
+
+		bool useObject(int action, py_Ref self, const char *name, py_Ref key, py_Ref value)
+		{
+			py_StackRef base = py_peek(0);
+			hasPendingError = false;
+			pendingAttribute = action <= 1;
+			if (objectHandler != nullptr)
+				objectHandler(action, idOf(self), name != nullptr ? name : "", key, value);
+			return finish(base);
+		}
+
+		bool objectGet(py_Ref self, py_Name name)
+		{
+			const char *field = py_name2str(name);
+			if (field[0] == '_' && field[1] == '_')
+			{
+				py_GlobalRef magic = py_tpfindname(py_typeof(self), name);
+				if (magic == nullptr)
+					return AttributeError(self, name);
+				py_newboundmethod(py_retval(), self, magic);
+				return true;
+			}
+			return useObject(0, self, field, nullptr, nullptr);
+		}
+
+		bool objectSet(py_Ref self, py_Name name, py_Ref value)
+		{
+			return useObject(1, self, py_name2str(name), nullptr, value);
+		}
+
+		bool objectGetItem(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(2);
+			return useObject(2, argv, nullptr, py_arg(1), nullptr);
+		}
+
+		bool objectSetItem(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(3);
+			return useObject(3, argv, nullptr, py_arg(1), py_arg(2));
+		}
+
+		bool objectLength(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(1);
+			return useObject(4, argv, nullptr, nullptr, nullptr);
+		}
+
+		bool objectText(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(1);
+			return useObject(5, argv, nullptr, nullptr, nullptr);
+		}
+
+		bool objectIterate(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(1);
+			if (!useObject(6, argv, nullptr, nullptr, nullptr))
+				return false;
+			py_push(py_retval());
+			const bool ok = py_iter(py_peek(-1));
+			if (ok)
+				py_pop();
+			return ok;
+		}
+
+		bool objectEqual(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(2);
+			py_newbool(py_retval(), py_istype(py_arg(1), objectType) && idOf(argv) == idOf(py_arg(1)));
+			return true;
+		}
+
+		bool objectDiffers(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(2);
+			py_newbool(py_retval(), !py_istype(py_arg(1), objectType) || idOf(argv) != idOf(py_arg(1)));
+			return true;
+		}
+
+		bool objectHash(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(1);
+			py_newint(py_retval(), idOf(argv));
+			return true;
+		}
+
+		bool functionText(int argc, py_StackRef argv)
+		{
+			PY_CHECK_ARGC(1);
+			py_newstr(py_retval(), "<haxe function>");
+			return true;
+		}
+
+		void freeLostReferences()
+		{
+			LostReference *list = lostReferences.exchange(nullptr, std::memory_order_acquire);
+			while (list != nullptr)
+			{
+				LostReference *next = list->next;
+				releaseReference(list->reference);
+				free(list);
+				list = next;
+			}
 		}
 
 		char *importFile(const char *path, int *size)
@@ -172,13 +280,15 @@ namespace hxpython
 
 		void beginLimit()
 		{
-			if (timeLimit > 0)
+			if (lostReferences.load(std::memory_order_relaxed) != nullptr)
+				freeLostReferences();
+			if (limitDepth++ == 0 && timeLimit > 0)
 				py_watchdog_begin(timeLimit);
 		}
 
 		void endLimit()
 		{
-			if (timeLimit > 0)
+			if (--limitDepth == 0)
 				py_watchdog_end();
 		}
 	}
@@ -196,21 +306,31 @@ namespace hxpython
 		callbacks->getchr = readChar;
 
 		py_GlobalRef builtins = py_getmodule("builtins");
-		if (builtins != nullptr)
-		{
-			py_bindfunc(builtins, "__hx_call", nativeCall);
-			py_StackRef p0 = py_peek(0);
-			if (!py_exec("def __hx_make(__hx_id):\n    def __hx_function(*args):\n        return __hx_call(__hx_id, args)\n    return __hx_function\n", "<haxe>", EXEC_MODE, builtins))
-				takeError(p0);
-		}
+		functionType = py_newtype("haxe_function", tp_object, builtins, freeFunction);
+		py_bindmagic(functionType, py_name("__call__"), callFunction);
+		py_bindmagic(functionType, py_name("__repr__"), functionText);
+		objectType = py_newtype("haxe_object", tp_object, builtins, freeObject);
+		py_tphookattributes(objectType, objectGet, objectSet, nullptr, nullptr);
+		py_bindmagic(objectType, py_name("__getitem__"), objectGetItem);
+		py_bindmagic(objectType, py_name("__setitem__"), objectSetItem);
+		py_bindmagic(objectType, py_name("__len__"), objectLength);
+		py_bindmagic(objectType, py_name("__iter__"), objectIterate);
+		py_bindmagic(objectType, py_name("__str__"), objectText);
+		py_bindmagic(objectType, py_name("__repr__"), objectText);
+		py_bindmagic(objectType, py_name("__eq__"), objectEqual);
+		py_bindmagic(objectType, py_name("__ne__"), objectDiffers);
+		py_bindmagic(objectType, py_name("__hash__"), objectHash);
+		py_newlist(py_getreg(REFERENCES));
 
 		initialized = true;
 		return true;
 	}
 
-	void setHandlers(CallFunction call, LoadFunction load, PrintFunction print)
+	void setHandlers(CallFunction call, LoadFunction load, PrintFunction print, FreeFunction release, ObjectFunction object)
 	{
 		callHandler = call;
+		freeHandler = release;
+		objectHandler = object;
 		loadHandler = load;
 		printHandler = print;
 	}
@@ -221,28 +341,50 @@ namespace hxpython
 			return -1;
 
 		char unique[96];
-		std::snprintf(unique, sizeof(unique), "__hxmod%d", nextModule++);
-		py_GlobalRef module = py_newmodule(unique);
+		int index;
+		py_GlobalRef module;
+		if (lostReferences.load(std::memory_order_relaxed) != nullptr)
+			freeLostReferences();
+		if (limitDepth == 0 && !closedModules.empty() && (int)freeReferences.size() == py_list_len(py_getreg(REFERENCES)))
+		{
+			freeModules.insert(freeModules.end(), closedModules.begin(), closedModules.end());
+			closedModules.clear();
+		}
+		if (!freeModules.empty())
+		{
+			index = freeModules.back();
+			freeModules.pop_back();
+			std::snprintf(unique, sizeof(unique), "__hxmod%d", index);
+			moduleNames[index] = unique;
+			module = py_getmodule(unique);
+			py_newstr(py_emplacedict(module, py_name("__name__")), unique);
+			py_newstr(py_emplacedict(module, py_name("__package__")), "");
+			py_newstr(py_emplacedict(module, py_name("__path__")), unique);
+		}
+		else
+		{
+			index = nextModule++;
+			std::snprintf(unique, sizeof(unique), "__hxmod%d", index);
+			module = py_newmodule(unique);
+			moduleNames.push_back(unique);
+		}
 		if (module == nullptr)
 			return -1;
 
 		if (name != nullptr)
-		{
-			py_newstr(py_retval(), name);
-			py_setdict(module, py_name("__file__"), py_retval());
-		}
+			py_newstr(py_emplacedict(module, py_name("__file__")), name);
 
-		moduleNames.push_back(unique);
-		return (int)moduleNames.size() - 1;
+		return index;
 	}
 
 	void destroyModule(int module)
 	{
 		py_GlobalRef ref = moduleRef(module);
-		if (ref != nullptr)
-			py_cleardict(ref);
-		if (module >= 0 && module < (int)moduleNames.size())
-			moduleNames[module].clear();
+		if (ref == nullptr)
+			return;
+		py_cleardict(ref);
+		moduleNames[module].clear();
+		closedModules.push_back(module);
 	}
 
 	bool exec(int module, const char *source, const char *filename)
@@ -284,45 +426,41 @@ namespace hxpython
 			takeError(p0);
 			return false;
 		}
-		lastResult = toJson(py_retval());
 		return true;
 	}
 
-	int call(int module, const char *name, const char *argsJson)
+	bool prepareCall(int module, const char *name)
 	{
 		py_GlobalRef ref = moduleRef(module);
 		if (ref == nullptr || name == nullptr)
-			return 0;
-
+			return false;
 		py_ItemRef function = py_getdict(ref, py_name(name));
 		if (function == nullptr || !py_callable(function))
-			return 0;
+			return false;
+		py_push(function);
+		py_pushnil();
+		return true;
+	}
 
-		py_StackRef p0 = py_peek(0);
-		py_StackRef callee = py_pushtmp();
-		py_assign(callee, function);
-		py_StackRef list = py_pushtmp();
+	bool prepareReference(int reference)
+	{
+		py_Ref list = py_getreg(REFERENCES);
+		if (reference < 0 || reference >= py_list_len(list) || py_isnone(py_list_getitem(list, reference)))
+			return false;
+		py_push(py_list_getitem(list, reference));
+		py_pushnil();
+		return true;
+	}
 
-		if (!loadJson(argsJson != nullptr && argsJson[0] != 0 ? argsJson : "[]") || !py_istype(py_retval(), tp_list))
-		{
-			takeError(p0);
-			return -1;
-		}
-		py_assign(list, py_retval());
-
-		int argc = py_list_len(list);
+	bool finishCall(int argc)
+	{
+		py_StackRef p0 = py_peek(-(argc + 2));
 		beginLimit();
-		bool ok = py_call(callee, argc, argc > 0 ? py_list_data(list) : nullptr);
+		bool ok = py_vectorcall((uint16_t)argc, 0);
 		endLimit();
 		if (!ok)
-		{
 			takeError(p0);
-			return -1;
-		}
-
-		lastResult = toJson(py_retval());
-		py_clearexc(p0);
-		return 1;
+		return ok;
 	}
 
 	bool has(int module, const char *name)
@@ -334,63 +472,243 @@ namespace hxpython
 		return value != nullptr && py_callable(value);
 	}
 
-	bool set(int module, const char *name, const char *json)
+	bool setGlobal(int module, const char *name)
 	{
 		py_GlobalRef ref = moduleRef(module);
-		if (ref == nullptr || !validName(name))
-			return false;
-
-		py_StackRef p0 = py_peek(0);
-		if (!loadJson(json))
-		{
-			takeError(p0);
-			return false;
-		}
-		py_setdict(ref, py_name(name), py_retval());
-		return true;
+		const bool ok = ref != nullptr && validName(name);
+		if (ok)
+			py_setdict(ref, py_name(name), py_peek(-1));
+		py_pop();
+		return ok;
 	}
 
-	const char *get(int module, const char *name)
+	void *getGlobal(int module, const char *name)
 	{
-		lastResult = "null";
 		py_GlobalRef ref = moduleRef(module);
-		if (ref != nullptr && name != nullptr)
-		{
-			py_ItemRef value = py_getdict(ref, py_name(name));
-			if (value != nullptr)
-				lastResult = toJson(value);
-		}
-		return lastResult.c_str();
+		return ref == nullptr || name == nullptr ? nullptr : py_getdict(ref, py_name(name));
 	}
 
-	bool registerFunction(int module, const char *name, int id)
+	void pushNone()
 	{
-		py_GlobalRef ref = moduleRef(module);
-		if (ref == nullptr || !validName(name))
-			return false;
+		py_pushnone();
+	}
 
+	void pushBool(bool value)
+	{
+		py_newbool(py_pushtmp(), value);
+	}
+
+	void pushInt(double value)
+	{
+		py_newint(py_pushtmp(), (py_i64)value);
+	}
+
+	void pushFloat(double value)
+	{
+		py_newfloat(py_pushtmp(), value);
+	}
+
+	void pushString(const char *text, int length)
+	{
+		c11_sv view = {text != nullptr ? text : "", text != nullptr ? length : 0};
+		py_newstrv(py_pushtmp(), view);
+	}
+
+	void pushBytes(const unsigned char *data, int length)
+	{
+		unsigned char *target = py_newbytes(py_pushtmp(), length);
+		if (length > 0)
+			std::memcpy(target, data, length);
+	}
+
+	void pushFunction(int id)
+	{
+		*(int *)py_newobject(py_pushtmp(), functionType, 0, sizeof(int)) = id;
+	}
+
+	void pushObject(int id)
+	{
+		*(int *)py_newobject(py_pushtmp(), objectType, 0, sizeof(int)) = id;
+	}
+
+	void pushList(int length)
+	{
+		py_StackRef list = py_pushtmp();
+		py_newlistn(list, length);
+		for (int i = 0; i < length; i++)
+			py_newnone(py_list_getitem(list, i));
+	}
+
+	void setItem(int index)
+	{
+		py_list_setitem(py_peek(-2), index, py_peek(-1));
+		py_pop();
+	}
+
+	void pushDict()
+	{
+		py_newdict(py_pushtmp());
+	}
+
+	void setEntry()
+	{
+		py_StackRef p0 = py_peek(-2);
+		if (!py_dict_setitem(py_peek(-3), py_peek(-2), py_peek(-1)))
+			py_clearexc(p0);
+		else
+			py_shrink(2);
+	}
+
+	void pushReference(int reference)
+	{
+		py_Ref list = py_getreg(REFERENCES);
+		if (reference < 0 || reference >= py_list_len(list))
+			py_pushnone();
+		else
+			py_push(py_list_getitem(list, reference));
+	}
+
+	int keepReference(void *value)
+	{
+		py_Ref list = py_getreg(REFERENCES);
+		if (!freeReferences.empty())
+		{
+			const int reference = freeReferences.back();
+			freeReferences.pop_back();
+			py_list_setitem(list, reference, (py_Ref)value);
+			return reference;
+		}
+		py_list_append(list, (py_Ref)value);
+		return py_list_len(list) - 1;
+	}
+
+	void releaseReference(int reference)
+	{
+		py_Ref list = py_getreg(REFERENCES);
+		if (reference < 0 || reference >= py_list_len(list) || py_isnone(py_list_getitem(list, reference)))
+			return;
+		py_newnone(py_list_getitem(list, reference));
+		freeReferences.push_back(reference);
+	}
+
+	void loseReference(int reference)
+	{
+		LostReference *lost = (LostReference *)malloc(sizeof(LostReference));
+		if (lost == nullptr)
+			return;
+		lost->reference = reference;
+		LostReference *head = lostReferences.load(std::memory_order_relaxed);
+		do
+			lost->next = head;
+		while (!lostReferences.compare_exchange_weak(head, lost, std::memory_order_release, std::memory_order_relaxed));
+	}
+
+	int kindOf(void *value)
+	{
+		if (value == nullptr)
+			return 0;
+		py_Ref ref = (py_Ref)value;
+		const py_Type type = py_typeof(ref);
+		switch (type)
+		{
+			case tp_NoneType:
+				return 0;
+			case tp_bool:
+				return 1;
+			case tp_int:
+				return 2;
+			case tp_float:
+				return 3;
+			case tp_str:
+				return 4;
+			case tp_list:
+				return 5;
+			case tp_tuple:
+				return 6;
+			case tp_dict:
+				return 7;
+			case tp_bytes:
+				return 9;
+		}
+		if (type == objectType)
+			return 10;
+		if (type == functionType)
+			return 11;
+		return py_callable(ref) ? 8 : 12;
+	}
+
+	bool boolOf(void *value)
+	{
+		return py_tobool((py_Ref)value);
+	}
+
+	double intOf(void *value)
+	{
+		return (double)py_toint((py_Ref)value);
+	}
+
+	double floatOf(void *value)
+	{
+		return py_tofloat((py_Ref)value);
+	}
+
+	int userId(void *value)
+	{
+		return idOf((py_Ref)value);
+	}
+
+	const char *textOf(void *value, int *length)
+	{
+		int size = 0;
+		const char *text = py_tostrn((py_Ref)value, &size);
+		if (length != nullptr)
+			*length = size;
+		return text;
+	}
+
+	const unsigned char *bytesOf(void *value, int *length)
+	{
+		int size = 0;
+		const unsigned char *data = py_tobytes((py_Ref)value, &size);
+		if (length != nullptr)
+			*length = size;
+		return data;
+	}
+
+	int lengthOf(void *value)
+	{
+		return py_istype((py_Ref)value, tp_list) ? py_list_len((py_Ref)value) : py_tuple_len((py_Ref)value);
+	}
+
+	void *itemOf(void *value, int index)
+	{
+		return py_istype((py_Ref)value, tp_list) ? py_list_getitem((py_Ref)value, index) : py_tuple_getitem((py_Ref)value, index);
+	}
+
+	void *argumentAt(void *values, int index)
+	{
+		return py_offset((py_StackRef)values, index);
+	}
+
+	namespace
+	{
+		bool visitEntry(py_Ref key, py_Ref value, void *context)
+		{
+			((EntryFunction)context)(key, value);
+			return true;
+		}
+	}
+
+	void eachEntry(void *value, EntryFunction visit)
+	{
 		py_StackRef p0 = py_peek(0);
-		py_ItemRef factory = py_getbuiltin(py_name("__hx_make"));
-		if (factory == nullptr)
-		{
-			lastError = "Python bridge is not ready";
-			return false;
-		}
+		if (!py_dict_apply((py_Ref)value, visitEntry, (void *)visit))
+			py_clearexc(p0);
+	}
 
-		py_StackRef callee = py_pushtmp();
-		py_assign(callee, factory);
-		py_StackRef argument = py_pushtmp();
-		py_newint(argument, id);
-
-		if (!py_call(callee, 1, argument))
-		{
-			takeError(p0);
-			return false;
-		}
-
-		py_setdict(ref, py_name(name), py_retval());
-		py_clearexc(p0);
-		return true;
+	void *resultValue()
+	{
+		return py_retval();
 	}
 
 	const char *checkSyntax(const char *source, const char *filename)
@@ -403,19 +721,14 @@ namespace hxpython
 		return lastError.c_str();
 	}
 
-	const char *result()
-	{
-		return lastResult.c_str();
-	}
-
 	const char *error()
 	{
 		return lastError.c_str();
 	}
 
-	void returnValue(const char *json)
+	bool running()
 	{
-		pendingReturn = json != nullptr ? json : "";
+		return limitDepth > 0;
 	}
 
 	void raiseError(const char *message)

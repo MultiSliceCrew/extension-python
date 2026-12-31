@@ -111,6 +111,10 @@ def cancel_timers():
     __hx_tm.clear()
 def timer_count():
     return len(__hx_tm)
+def __hx_start_timer(seconds, name, repeat, args):
+    return (every if repeat else after)(seconds, globals()[name], *args)
+def __hx_start_coroutine(name, args):
+    return coroutine(globals()[name], *args)
 def repr_of(value):
     return repr(value)
 def __hx_repl(code):
@@ -123,6 +127,8 @@ def __hx_repl(code):
         return None
     return repr(value)
 def __hx_tick(dt):
+    if len(__hx_co) == 0 and len(__hx_tm) == 0:
+        return None
     error = None
     for i in list(__hx_tm.keys()):
         t = __hx_tm.get(i)
@@ -228,7 +234,7 @@ def __hx_tick(dt):
 		if (!active())
 			return null;
 		if (NativePython.eval(module, expression))
-			return PythonJson.parse(NativePython.result().toString());
+			return PythonValue.toHaxe(NativePython.resultValue());
 		fail(NativePython.error().toString());
 		#end
 		return null;
@@ -240,17 +246,33 @@ def __hx_tick(dt):
 		if (!active())
 			return null;
 		var start = haxe.Timer.stamp();
-		var status = NativePython.call(module, functionName, PythonJson.stringify(args != null ? args : []));
+		var status = invoke(functionName, args);
 		callTime = haxe.Timer.stamp() - start;
 		totalTime += callTime;
 		callCount++;
 		if (status > 0)
-			return PythonJson.parse(NativePython.result().toString());
+			return PythonValue.toHaxe(NativePython.resultValue());
 		if (status < 0)
 			fail('$functionName: ' + NativePython.error().toString());
 		#end
 		return null;
 	}
+
+	#if cpp
+	function invoke(functionName:String, ?args:Array<Dynamic>):Int
+	{
+		if (!NativePython.prepareCall(module, functionName))
+			return 0;
+		var count = 0;
+		if (args != null)
+			for (value in args)
+			{
+				PythonValue.push(value);
+				count++;
+			}
+		return NativePython.finishCall(count) ? 1 : -1;
+	}
+	#end
 
 	public function exists(functionName:String):Bool
 	{
@@ -266,9 +288,10 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return false;
-		if (NativePython.set(module, variable, PythonJson.stringify(value)))
+		PythonValue.push(value);
+		if (NativePython.setGlobal(module, variable))
 			return true;
-		fail('$variable: ' + NativePython.error().toString());
+		fail('$variable is not a valid name');
 		#end
 		return false;
 	}
@@ -278,7 +301,7 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return null;
-		return PythonJson.parse(NativePython.get(module, variable).toString());
+		return PythonValue.toHaxe(NativePython.getGlobal(module, variable));
 		#else
 		return null;
 		#end
@@ -296,7 +319,8 @@ def __hx_tick(dt):
 
 		var id = Python.addCallback(callback);
 		callbackIds.set(functionName, id);
-		if (NativePython.registerFunction(module, functionName, id))
+		NativePython.pushFunction(id);
+		if (NativePython.setGlobal(module, functionName))
 		{
 			registered = registered.filter(entry -> entry.name != functionName);
 			registered.push({name: functionName, callback: callback});
@@ -305,7 +329,7 @@ def __hx_tick(dt):
 
 		Python.removeCallback(id);
 		callbackIds.remove(functionName);
-		fail('$functionName: ' + NativePython.error().toString());
+		fail('$functionName is not a valid name');
 		#end
 		return false;
 	}
@@ -318,7 +342,8 @@ def __hx_tick(dt):
 			Python.removeCallback(previous);
 		var id = Python.addCallback(callback);
 		callbackIds.set(functionName, id);
-		if (NativePython.registerFunction(module, functionName, id))
+		NativePython.pushFunction(id);
+		if (NativePython.setGlobal(module, functionName))
 			return true;
 		Python.removeCallback(id);
 		callbackIds.remove(functionName);
@@ -344,10 +369,10 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return [];
-		var status = NativePython.call(module, "__hx_dispatch", PythonJson.stringify([event, args ?? []]));
+		var status = invoke("__hx_dispatch", [event, args ?? []]);
 		if (status > 0)
 		{
-			var result:Dynamic = PythonJson.parse(NativePython.result().toString());
+			var result:Dynamic = PythonValue.toHaxe(NativePython.resultValue());
 			return Std.isOfType(result, Array) ? result : [];
 		}
 		if (status < 0)
@@ -418,10 +443,10 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return null;
-		var status = NativePython.call(module, "__hx_repl", PythonJson.stringify([code]));
+		var status = invoke("__hx_repl", [code]);
 		if (status > 0)
 		{
-			var value:Dynamic = PythonJson.parse(NativePython.result().toString());
+			var value:Dynamic = PythonValue.toHaxe(NativePython.resultValue());
 			return value == null ? null : Std.string(value);
 		}
 		if (status < 0)
@@ -441,9 +466,12 @@ def __hx_tick(dt):
 	{
 		if (!active() || !exists(functionName))
 			return 0;
-		var list = [for (arg in (args ?? [])) PythonJson.stringify(arg)].join(", ");
-		var id = eval('${repeat ? "every" : "after"}($seconds, $functionName${list.length > 0 ? ", " + list : ""})');
-		return id == null ? 0 : Std.int(id);
+		#if cpp
+		if (invoke("__hx_start_timer", [seconds, functionName, repeat, args ?? []]) > 0)
+			return Std.int(PythonValue.toHaxe(NativePython.resultValue()) ?? 0);
+		fail('$functionName: ' + NativePython.error().toString());
+		#end
+		return 0;
 	}
 
 	public function cancelTimers():Void
@@ -461,7 +489,7 @@ def __hx_tick(dt):
 		var state:Dynamic = {};
 		for (name in variables())
 		{
-			var value:Dynamic = get(name);
+			var value:Dynamic = PythonJson.parse(PythonJson.stringify(get(name)));
 			if (value != null)
 				Reflect.setField(state, name, value);
 		}
@@ -490,15 +518,12 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return 0;
-		var status = NativePython.call(module, "__hx_tick", '[$elapsed]');
+		var status = invoke("__hx_tick", [elapsed]);
 		if (status > 0)
 		{
-			var counts:Dynamic = PythonJson.parse(NativePython.result().toString());
-			if (Std.isOfType(counts, Array))
-			{
-				coroutineCount = Std.int(counts[0] ?? 0);
-				timerCount = Std.int(counts[1] ?? 0);
-			}
+			var counts:Dynamic = PythonValue.toHaxe(NativePython.resultValue());
+			coroutineCount = counts == null ? 0 : Std.int(counts[0] ?? 0);
+			timerCount = counts == null ? 0 : Std.int(counts[1] ?? 0);
 		}
 		else if (status < 0)
 		{
@@ -515,9 +540,12 @@ def __hx_tick(dt):
 	{
 		if (!active() || !exists(functionName))
 			return 0;
-		var list = [for (arg in (args ?? [])) PythonJson.stringify(arg)].join(", ");
-		var id = eval('coroutine($functionName${list.length > 0 ? ", " + list : ""})');
-		return id == null ? 0 : Std.int(id);
+		#if cpp
+		if (invoke("__hx_start_coroutine", [functionName, args ?? []]) > 0)
+			return Std.int(PythonValue.toHaxe(NativePython.resultValue()) ?? 0);
+		fail('$functionName: ' + NativePython.error().toString());
+		#end
+		return 0;
 	}
 
 	public function stopCoroutines():Void
@@ -565,80 +593,18 @@ def __hx_tick(dt):
 	{
 		if (!active() || object == null)
 			return false;
-		var prefix = '__hx_obj_$objectName';
-		var getter = register('${prefix}_get', args -> readField(object, Std.string(args[0])));
-		var setter = register('${prefix}_set', args ->
+		#if cpp
+		NativePython.pushObject(Python.shareObject(object));
+		if (!NativePython.setGlobal(module, objectName))
 		{
-			writeField(object, Std.string(args[0]), args[1]);
-			return null;
-		});
-		var caller = register('${prefix}_call', args ->
-		{
-			var method = Reflect.getProperty(object, Std.string(args[0]));
-			if (!Reflect.isFunction(method))
-				throw '${args[0]} is not a function of $objectName';
-			return Reflect.callMethod(object, method, args.slice(1));
-		});
-		if (!getter || !setter || !caller)
+			fail('$objectName is not a valid name');
 			return false;
-		var source = new StringBuf();
-		source.add('class __hx_Obj_$objectName:
-    def __getattr__(self, field):
-        if field.startswith("__"):
-            raise AttributeError(field)
-        value = ${prefix}_get(field)
-        if value == "__hx_method__":
-            def method(*args):
-                return ${prefix}_call(field, *args)
-            return method
-        return value
-def __hx_prop(getter, setter, field):
-    return property(lambda self: getter(field), lambda self, value: setter(field, value))
-');
-		for (field in fieldsOf(object))
-			source.add('__hx_Obj_$objectName.$field = __hx_prop(${prefix}_get, ${prefix}_set, "$field")\n');
-		source.add('$objectName = __hx_Obj_$objectName()\n');
-		objects.set(objectName, object);
-		return execute(source.toString());
-	}
-
-	static function fieldsOf(object:Dynamic):Array<String>
-	{
-		var cls = Type.getClass(object);
-		var names = cls != null ? Type.getInstanceFields(cls) : Reflect.fields(object);
-		var result:Array<String> = [];
-		for (name in names)
-		{
-			if (StringTools.startsWith(name, "_") || result.contains(name))
-				continue;
-			var valid = true;
-			for (i in 0...name.length)
-			{
-				var c = name.charCodeAt(i);
-				if (!((c >= "a".code && c <= "z".code) || (c >= "A".code && c <= "Z".code) || (c >= "0".code && c <= "9".code) || c == "_".code))
-					valid = false;
-			}
-			if (!valid)
-				continue;
-			var value:Dynamic = try Reflect.getProperty(object, name) catch (_:Dynamic) null;
-			if (!Reflect.isFunction(value))
-				result.push(name);
 		}
-		return result;
-	}
-
-	static function readField(object:Dynamic, field:String):Dynamic
-	{
-		var value:Dynamic = Reflect.getProperty(object, field);
-		if (value == null && !Reflect.hasField(object, field) && Type.getClass(object) != null
-			&& Type.getInstanceFields(Type.getClass(object)).indexOf(field) < 0)
-			throw 'no field $field';
-		return Reflect.isFunction(value) ? "__hx_method__" : value;
-	}
-
-	static function writeField(object:Dynamic, field:String, value:Dynamic):Void
-	{
-		Reflect.setProperty(object, field, value);
+		objects.set(objectName, object);
+		return true;
+		#else
+		return false;
+		#end
 	}
 
 	/**
