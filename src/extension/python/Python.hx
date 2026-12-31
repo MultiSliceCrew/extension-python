@@ -29,6 +29,9 @@ class Python
 	public static var heldFunctions(get, never):Int;
 	public static var heldObjects(get, never):Int;
 
+	@:allow(extension.python)
+	static var active:Null<PythonScript> = null;
+
 	static var started:Bool = false;
 	static final objectIds:haxe.ds.ObjectMap<Dynamic, Int> = new haxe.ds.ObjectMap();
 	static final objects:Map<Int, {object:Dynamic, uses:Int}> = [];

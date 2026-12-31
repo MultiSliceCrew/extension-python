@@ -6,7 +6,7 @@
 * `Bytes` and `bytes` cross both ways, and int maps keep their keys as numbers
 * `registerObject` gives the script the real object. It works with properties, `str`, `==` and `hasattr`, and comes back to Haxe as the same object
 * `PythonObject`, `Python.shareObjects` and `Python.objectFilter` share live objects, lists and maps, and choose which fields scripts see
-* `Python.onFunctionError` receives the errors of Python callbacks
+* Errors of Python callbacks reach the `onError` of their script, or `Python.onFunctionError`
 * Fixed the time limit that was lost after a function called another one through Haxe, which let an endless loop freeze the game
 * Fixed the memory kept by every script that was closed
 * Fixed `startTimer` and `startCoroutine` with arguments that do not fit in Python source

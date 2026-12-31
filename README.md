@@ -67,7 +67,7 @@ sprite.x = ease(0.5) * 100;
 script.set("sound", (name:String) -> FlxG.sound.play(name));
 ```
 
-They free themselves when nobody uses them anymore. Errors of a Python function called this way go to `Python.onFunctionError`. Class instances become `None`, unless they are shared with `registerObject`, `new PythonObject(object)` or `Python.shareObjects = true`. `Python.objectFilter` chooses which fields of shared objects scripts can use.
+They free themselves when nobody uses them anymore. Errors of a Python function called this way go to the `onError` of its script, or to `Python.onFunctionError` when it has none. Class instances become `None`, unless they are shared with `registerObject`, `new PythonObject(object)` or `Python.shareObjects = true`. `Python.objectFilter` chooses which fields of shared objects scripts can use.
 
 Every script runs in its own module, so globals never clash. The `os` module, files and native libraries are left out, so scripts from mods cannot touch the system.
 

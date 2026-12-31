@@ -221,7 +221,10 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return false;
-		if (NativePython.exec(module, source, name))
+		var previous = enter();
+		var ok = NativePython.exec(module, source, name);
+		Python.active = previous;
+		if (ok)
 			return true;
 		fail(NativePython.error().toString());
 		#end
@@ -233,8 +236,11 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return null;
-		if (NativePython.eval(module, expression))
-			return PythonValue.toHaxe(NativePython.resultValue());
+		var previous = enter();
+		var ok = NativePython.eval(module, expression);
+		Python.active = previous;
+		if (ok)
+			return convert(NativePython.resultValue());
 		fail(NativePython.error().toString());
 		#end
 		return null;
@@ -251,7 +257,7 @@ def __hx_tick(dt):
 		totalTime += callTime;
 		callCount++;
 		if (status > 0)
-			return PythonValue.toHaxe(NativePython.resultValue());
+			return convert(NativePython.resultValue());
 		if (status < 0)
 			fail('$functionName: ' + NativePython.error().toString());
 		#end
@@ -270,7 +276,25 @@ def __hx_tick(dt):
 				PythonValue.push(value);
 				count++;
 			}
-		return NativePython.finishCall(count) ? 1 : -1;
+		var previous = enter();
+		var ok = NativePython.finishCall(count);
+		Python.active = previous;
+		return ok ? 1 : -1;
+	}
+
+	inline function enter():Null<PythonScript>
+	{
+		var previous = Python.active;
+		Python.active = this;
+		return previous;
+	}
+
+	function convert(value:cpp.RawPointer<cpp.Void>):Dynamic
+	{
+		var previous = enter();
+		var result:Dynamic = PythonValue.toHaxe(value);
+		Python.active = previous;
+		return result;
 	}
 	#end
 
@@ -301,7 +325,7 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return null;
-		return PythonValue.toHaxe(NativePython.getGlobal(module, variable));
+		return convert(NativePython.getGlobal(module, variable));
 		#else
 		return null;
 		#end
@@ -372,7 +396,7 @@ def __hx_tick(dt):
 		var status = invoke("__hx_dispatch", [event, args ?? []]);
 		if (status > 0)
 		{
-			var result:Dynamic = PythonValue.toHaxe(NativePython.resultValue());
+			var result:Dynamic = convert(NativePython.resultValue());
 			return Std.isOfType(result, Array) ? result : [];
 		}
 		if (status < 0)
@@ -669,6 +693,7 @@ def __hx_tick(dt):
 		return !closed && module >= 0;
 	}
 
+	@:allow(extension.python)
 	function fail(message:String):Void
 	{
 		lastError = message;

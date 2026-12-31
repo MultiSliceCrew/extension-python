@@ -17,6 +17,8 @@ class PythonFunction
 {
 	public var reference(default, null):Int;
 
+	public final script:Null<PythonScript>;
+
 	public var lastError(default, null):Null<String> = null;
 
 	public var valid(get, never):Bool;
@@ -25,6 +27,7 @@ class PythonFunction
 	function new(reference:Int)
 	{
 		this.reference = reference;
+		script = Python.active;
 		watch(this);
 	}
 
@@ -35,23 +38,27 @@ class PythonFunction
 
 	function get_valid():Bool
 	{
-		return reference >= 0;
+		return reference >= 0 && (script == null || !script.closed);
 	}
 
 	public function call(?args:Array<Dynamic>):Dynamic
 	{
-		if (reference < 0 || !NativePython.prepareReference(reference))
+		if (!valid || !NativePython.prepareReference(reference))
 			return null;
 		final list:Array<Dynamic> = args ?? [];
 		for (value in list)
 			PythonValue.push(value);
-		if (NativePython.finishCall(list.length))
-		{
-			lastError = null;
-			return PythonValue.toHaxe(NativePython.resultValue());
-		}
-		lastError = NativePython.error().toString();
-		if (Python.onFunctionError != null)
+		final previous = Python.active;
+		Python.active = script;
+		final ok:Bool = NativePython.finishCall(list.length);
+		final result:Dynamic = ok ? PythonValue.toHaxe(NativePython.resultValue()) : null;
+		Python.active = previous;
+		lastError = ok ? null : NativePython.error().toString();
+		if (ok)
+			return result;
+		if (script != null && script.onError != null)
+			script.fail(lastError);
+		else if (Python.onFunctionError != null)
 			Python.onFunctionError(lastError);
 		return null;
 	}

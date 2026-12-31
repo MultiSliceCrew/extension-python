@@ -102,6 +102,17 @@ class Bridge
 		final bad:Dynamic = script.get("bad");
 		check(bad() == null && heard != null && heard.indexOf("inside") >= 0, 'error of a callback $heard');
 		Python.onFunctionError = null;
+		var own:String = null;
+		script.onError = text -> own = text;
+		bad();
+		check(own != null && own.indexOf("inside") >= 0, "the script hears the errors of its functions");
+		var given:Dynamic = null;
+		script.register("give", args -> given = args[0]);
+		script.execute("give(bad)");
+		own = null;
+		given();
+		check(own != null, "also of the functions it gave");
+		script.onError = null;
 		script.set("later", (a:Int, b:Int) -> a - b);
 		check(script.eval("later(9, 4)") == 5, "set function");
 		check(script.eval("[f(3) for f in [later2, later2]]") == null && script.lastError != null, "unknown name");
