@@ -96,6 +96,13 @@ class Bridge
 		check(grow(3) == 8 && grow(1) == 9, "bound method");
 		check(script.call("use", [(v:Int) -> v * 7, 6]) == 42, "haxe function in python");
 		check(script.call("use", [add, 5]) == 15, "function going back");
+		script.set("again", add);
+		check(script.execute("kept = make(1)\ndef same(f):\n    return f is kept\ndef few(a, b=2):\n    return (a, b)\ndef none():\n    return 'none'\ndef many(*all):\n    return len(all)\n"), "more functions");
+		check(script.call("same", [script.get("kept")]) == true && script.call("same", [add]) == false, "the same function comes back");
+		check(Python.sameFunction(script.get("kept"), script.get("kept")) && !Python.sameFunction(script.get("kept"), script.get("few")), "same function");
+		check(script.call("few", [1, 5, 9, 9]).join(",") == "1,5" && script.call("none", [1, 2]) == "none" && script.call("many", [1, 2, 3]) == 3, "extra values are left out");
+		check(script.get("none")(1, 2, 3) == "none" && script.eval("box.grow")(0, 5) == 9, "extra values of a callback are left out");
+		check(script.call("few") == null && script.lastError != null, "missing values are an error");
 		check(script.call("use", [v -> throw "stop", 1]) == null && script.lastError.indexOf("stop") >= 0, 'throwing function ${script.lastError}');
 		var heard:String = null;
 		Python.onFunctionError = text -> heard = text;
@@ -192,7 +199,19 @@ class Bridge
 	static function memory():Void
 	{
 		var highest = 0;
-		cpp.vm.Gc.run(true);
+		final a = new PythonScript("a.py");
+		final b = new PythonScript("b.py");
+		a.execute("name = 'a'\ndef who():\n    return name\n");
+		b.set("who", a.get("who"));
+		check(b.eval("who()") == "a", "function of another script");
+		a.close();
+		final c = new PythonScript("c.py");
+		c.execute("name = 'c'\n");
+		check(b.eval("who()") == null, "function of a closed script in another one");
+		b.close();
+		c.close();
+		for (i in 0...3)
+			cpp.vm.Gc.run(true);
 		for (i in 0...3000)
 		{
 			final script = new PythonScript('m$i.py');

@@ -3,6 +3,8 @@
 
 * Values cross straight between Haxe and Python instead of through JSON text: calls are 5 to 7 times faster, and text with zeros, `NaN`, infinity and numbers above 32 bits arrive whole
 * Functions cross both ways: a Python function, method or class arrives as a Haxe function, and a Haxe function can be given to Python. Both free themselves
+* Functions called from Haxe ignore the values they do not take, like in the other script languages
+* `Python.sameFunction` tells if two functions are the same Python function
 * `Bytes` and `bytes` cross both ways, and int maps keep their keys as numbers
 * `registerObject` gives the script the real object. It works with properties, `str`, `==` and `hasattr`, and comes back to Haxe as the same object
 * `PythonObject`, `Python.shareObjects` and `Python.objectFilter` share live objects, lists and maps, and choose which fields scripts see

@@ -33,6 +33,7 @@
 				<compilerflag value="/wd4819" />
 				<compilerflag value="/utf-8" />
 			</section>
+			<file name="src/arity.c" />
 			<file name="lib/pocketpy/src/bindings/py_array.c" />
 			<file name="lib/pocketpy/src/bindings/py_mappingproxy.c" />
 			<file name="lib/pocketpy/src/bindings/py_method.c" />

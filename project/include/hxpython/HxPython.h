@@ -54,7 +54,8 @@ namespace hxpython
 	void *argumentAt(void *values, int index);
 	void eachEntry(void *value, EntryFunction visit);
 
-	int keepReference(void *value);
+	bool sameReference(int first, int second);
+	int keepReference(void *value, int module);
 	void releaseReference(int reference);
 	void loseReference(int reference);
 

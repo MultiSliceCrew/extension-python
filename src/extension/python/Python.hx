@@ -26,6 +26,27 @@ class Python
 
 	public static var onFunctionError:Null<String->Void> = null;
 
+	@:allow(extension.python)
+	static final functions:haxe.ds.WeakMap<Dynamic, PythonFunction> = new haxe.ds.WeakMap();
+
+	public static function functionOf(value:Dynamic):Null<PythonFunction>
+	{
+		if (value == null)
+			return null;
+		if (Std.isOfType(value, PythonFunction))
+			return value;
+		return Reflect.isFunction(value) ? functions.get(value) : null;
+	}
+
+	public static function sameFunction(a:Dynamic, b:Dynamic):Bool
+	{
+		if (a == b)
+			return true;
+		final first:Null<PythonFunction> = functionOf(a);
+		final second:Null<PythonFunction> = functionOf(b);
+		return first != null && second != null && first.sameAs(second);
+	}
+
 	public static var heldFunctions(get, never):Int;
 	public static var heldObjects(get, never):Int;
 

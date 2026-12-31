@@ -46,10 +46,10 @@ class PythonFunction
 		if (!valid || !NativePython.prepareReference(reference))
 			return null;
 		final list:Array<Dynamic> = args ?? [];
-		for (value in list)
-			PythonValue.push(value);
 		final previous = Python.active;
 		Python.active = script;
+		for (value in list)
+			PythonValue.push(value);
 		final ok:Bool = NativePython.finishCall(list.length);
 		final result:Dynamic = ok ? PythonValue.toHaxe(NativePython.resultValue()) : null;
 		Python.active = previous;
@@ -72,7 +72,14 @@ class PythonFunction
 
 	public function toFunction():Dynamic
 	{
-		return Reflect.makeVarArgs(args -> call(args));
+		final fn:Dynamic = Reflect.makeVarArgs(args -> call(args));
+		Python.functions.set(fn, this);
+		return fn;
+	}
+
+	public function sameAs(other:PythonFunction):Bool
+	{
+		return other != null && (other == this || valid && other.valid && NativePython.sameReference(reference, other.reference));
 	}
 
 	public function toString():String

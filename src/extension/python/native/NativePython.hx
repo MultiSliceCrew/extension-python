@@ -109,8 +109,11 @@ extern class NativePython
 	@:native("hxpython::eachEntry")
 	static function eachEntry(value:cpp.RawPointer<cpp.Void>, visit:cpp.Callable<(cpp.RawPointer<cpp.Void>, cpp.RawPointer<cpp.Void>) -> Void>):Void;
 
+	@:native("hxpython::sameReference")
+	static function sameReference(first:Int, second:Int):Bool;
+
 	@:native("hxpython::keepReference")
-	static function keepReference(value:cpp.RawPointer<cpp.Void>):Int;
+	static function keepReference(value:cpp.RawPointer<cpp.Void>, module:Int):Int;
 
 	@:native("hxpython::releaseReference")
 	static function releaseReference(reference:Int):Void;

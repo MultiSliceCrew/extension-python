@@ -169,6 +169,7 @@ def __hx_tick(dt):
     return [len(__hx_co), len(__hx_tm)]
 ";
 
+	@:allow(extension.python)
 	var module:Int = -1;
 	var callbackIds:Map<String, Int> = new Map();
 	var registered:Array<{name:String, callback:Array<Dynamic>->Dynamic}> = [];
@@ -270,13 +271,13 @@ def __hx_tick(dt):
 		if (!NativePython.prepareCall(module, functionName))
 			return 0;
 		var count = 0;
+		var previous = enter();
 		if (args != null)
 			for (value in args)
 			{
 				PythonValue.push(value);
 				count++;
 			}
-		var previous = enter();
 		var ok = NativePython.finishCall(count);
 		Python.active = previous;
 		return ok ? 1 : -1;
@@ -312,7 +313,9 @@ def __hx_tick(dt):
 		#if cpp
 		if (!active())
 			return false;
+		var previous = enter();
 		PythonValue.push(value);
+		Python.active = previous;
 		if (NativePython.setGlobal(module, variable))
 			return true;
 		fail('$variable is not a valid name');

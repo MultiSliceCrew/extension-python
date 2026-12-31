@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+extern "C" int hxpython_arity(py_Ref value);
+
 namespace hxpython
 {
 	namespace
@@ -31,8 +33,9 @@ namespace hxpython
 		int timeLimit = 0;
 		int limitDepth = 0;
 		int nextModule = 0;
-		std::vector<int> freeModules;
 		std::vector<int> closedModules;
+		std::vector<int> moduleUses;
+		std::vector<int> referenceModules;
 		py_Type functionType = 0;
 		py_Type objectType = 0;
 		const int REFERENCES = 7;
@@ -345,15 +348,15 @@ namespace hxpython
 		py_GlobalRef module;
 		if (lostReferences.load(std::memory_order_relaxed) != nullptr)
 			freeLostReferences();
-		if (limitDepth == 0 && !closedModules.empty() && (int)freeReferences.size() == py_list_len(py_getreg(REFERENCES)))
+		int unused = -1;
+		if (limitDepth == 0)
+			for (int i = (int)closedModules.size() - 1; i >= 0 && unused < 0; i--)
+				if (moduleUses[closedModules[i]] == 0)
+					unused = i;
+		if (unused >= 0)
 		{
-			freeModules.insert(freeModules.end(), closedModules.begin(), closedModules.end());
-			closedModules.clear();
-		}
-		if (!freeModules.empty())
-		{
-			index = freeModules.back();
-			freeModules.pop_back();
+			index = closedModules[unused];
+			closedModules.erase(closedModules.begin() + unused);
 			std::snprintf(unique, sizeof(unique), "__hxmod%d", index);
 			moduleNames[index] = unique;
 			module = py_getmodule(unique);
@@ -367,6 +370,7 @@ namespace hxpython
 			std::snprintf(unique, sizeof(unique), "__hxmod%d", index);
 			module = py_newmodule(unique);
 			moduleNames.push_back(unique);
+			moduleUses.push_back(0);
 		}
 		if (module == nullptr)
 			return -1;
@@ -454,6 +458,12 @@ namespace hxpython
 
 	bool finishCall(int argc)
 	{
+		const int most = argc > 0 ? hxpython_arity(py_peek(-(argc + 2))) : -1;
+		if (most >= 0 && argc > most)
+		{
+			py_shrink(argc - most);
+			argc = most;
+		}
 		py_StackRef p0 = py_peek(-(argc + 2));
 		beginLimit();
 		bool ok = py_vectorcall((uint16_t)argc, 0);
@@ -568,17 +578,30 @@ namespace hxpython
 			py_push(py_list_getitem(list, reference));
 	}
 
-	int keepReference(void *value)
+	bool sameReference(int first, int second)
 	{
 		py_Ref list = py_getreg(REFERENCES);
+		const int length = py_list_len(list);
+		if (first < 0 || second < 0 || first >= length || second >= length)
+			return false;
+		return py_isidentical(py_list_getitem(list, first), py_list_getitem(list, second));
+	}
+
+	int keepReference(void *value, int module)
+	{
+		py_Ref list = py_getreg(REFERENCES);
+		if (module >= 0)
+			moduleUses[module]++;
 		if (!freeReferences.empty())
 		{
 			const int reference = freeReferences.back();
 			freeReferences.pop_back();
 			py_list_setitem(list, reference, (py_Ref)value);
+			referenceModules[reference] = module;
 			return reference;
 		}
 		py_list_append(list, (py_Ref)value);
+		referenceModules.push_back(module);
 		return py_list_len(list) - 1;
 	}
 
@@ -588,6 +611,8 @@ namespace hxpython
 		if (reference < 0 || reference >= py_list_len(list) || py_isnone(py_list_getitem(list, reference)))
 			return;
 		py_newnone(py_list_getitem(list, reference));
+		if (referenceModules[reference] >= 0)
+			moduleUses[referenceModules[reference]]--;
 		freeReferences.push_back(reference);
 	}
 

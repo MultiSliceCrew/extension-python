@@ -34,7 +34,11 @@ class PythonValue
 				else
 					NativePython.pushFloat(number);
 			case TFunction:
-				NativePython.pushFunction(Python.addCallback(args -> Reflect.callMethod(null, value, args)));
+				final known:Null<PythonFunction> = Python.functionOf(value);
+				if (known != null && known.valid && known.script == Python.active)
+					NativePython.pushReference(known.reference);
+				else
+					NativePython.pushFunction(Python.addCallback(args -> Reflect.callMethod(null, value, args)));
 			case TObject if (!Std.isOfType(value, Class) && !Std.isOfType(value, Enum)):
 				NativePython.pushDict();
 				for (field in Reflect.fields(value))
@@ -65,7 +69,13 @@ class PythonValue
 			}
 		}
 		else if (Std.isOfType(value, PythonFunction))
-			NativePython.pushReference((cast value : PythonFunction).reference);
+		{
+			final known:PythonFunction = value;
+			if (known.valid && known.script == Python.active)
+				NativePython.pushReference(known.reference);
+			else
+				NativePython.pushFunction(Python.addCallback(args -> known.call(args)));
+		}
 		else if (Std.isOfType(value, PythonObject))
 			NativePython.pushObject(Python.shareObject((cast value : PythonObject).object));
 		else if (Std.isOfType(value, haxe.ds.StringMap) || Std.isOfType(value, haxe.ds.IntMap))
@@ -140,7 +150,7 @@ class PythonValue
 				building.pop();
 				return object;
 			case 8:
-				return new PythonFunction(NativePython.keepReference(value)).toFunction();
+				return new PythonFunction(NativePython.keepReference(value, Python.active == null ? -1 : Python.active.module)).toFunction();
 			case 9:
 				var length:Int = 0;
 				untyped __cpp__('::hxpython::bytesOf({0}, &{1})', value, length);
